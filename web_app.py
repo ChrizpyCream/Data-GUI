@@ -13,10 +13,11 @@ Zero external web framework dependencies (runs on Python's standard library).
 import datetime as dt
 from email.parser import BytesParser
 from email.policy import default as email_policy
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import json
 import os
 import sys
+import threading
 import urllib.parse
 import webbrowser
 
@@ -50,6 +51,7 @@ class DataManager:
 
     def __init__(self, data_dir="data"):
         self.data_dir = data_dir
+        self._lock = threading.RLock()
         self.loaded_files = []
         self.combined_df = None
         self.units_dict = {}
@@ -67,8 +69,9 @@ class DataManager:
             campaign = "2026"
         if not targets:
             return False
-        self.active_campaign = campaign
-        return self.load_files(targets)
+        with self._lock:
+            self.active_campaign = campaign
+            return self.load_files(targets)
 
     def auto_load_default_data(self):
         return self.load_campaign("2025")
@@ -84,14 +87,17 @@ class DataManager:
         if not tuples:
             return False
 
-        self.loaded_files = tuples
-        self.combined_df, self.units_dict = data_loader.merge_datasets(tuples)
-        if self.combined_df is None or self.combined_df.empty:
+        combined_df, units_dict = data_loader.merge_datasets(tuples)
+        if combined_df is None or combined_df.empty:
             return False
 
-        self.min_date = self.combined_df["TIMESTAMP"].min()
-        self.max_date = self.combined_df["TIMESTAMP"].max()
-        self.available_columns = data_loader.order_available_columns(self.combined_df)
+        with self._lock:
+            self.loaded_files = tuples
+            self.combined_df = combined_df
+            self.units_dict = units_dict
+            self.min_date = combined_df["TIMESTAMP"].min()
+            self.max_date = combined_df["TIMESTAMP"].max()
+            self.available_columns = data_loader.order_available_columns(combined_df)
         return True
 
     def get_status(self):
@@ -234,6 +240,10 @@ class DashboardRequestHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
+        if path == "/health":
+            self._send_json({"status": "ok", "has_data": DATA_MANAGER.combined_df is not None})
+            return
+
         if path == "/api/status":
             self._send_json(DATA_MANAGER.get_status())
             return
@@ -370,14 +380,19 @@ class DashboardRequestHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def run_server(port=PORT, open_browser=True):
+def run_server(port=PORT, host=None, open_browser=None):
     global DATA_MANAGER
     base_dir = os.path.dirname(os.path.abspath(__file__))
     data_dir = os.path.join(base_dir, "data")
     DATA_MANAGER = DataManager(data_dir=data_dir)
 
-    server = HTTPServer(("localhost", port), DashboardRequestHandler)
-    url = f"http://localhost:{port}"
+    is_cloud = bool(os.environ.get("PORT") or os.environ.get("RENDER"))
+    bind_host = host or os.environ.get("HOST") or ("0.0.0.0" if is_cloud else "localhost")
+    if open_browser is None:
+        open_browser = not is_cloud
+
+    server = ThreadingHTTPServer((bind_host, port), DashboardRequestHandler)
+    url = f"http://{bind_host}:{port}"
 
     print("=" * 72)
     print("  Thalman Research Group — Ephraim Air Quality & Meteorology Dashboard")
@@ -387,7 +402,7 @@ def run_server(port=PORT, open_browser=True):
     print("=" * 72)
 
     if open_browser:
-        webbrowser.open(url)
+        webbrowser.open(f"http://localhost:{port}")
 
     try:
         server.serve_forever()
@@ -397,7 +412,7 @@ def run_server(port=PORT, open_browser=True):
 
 
 if __name__ == "__main__":
-    custom_port = PORT
+    custom_port = int(os.environ.get("PORT", PORT))
     if len(sys.argv) > 1:
         try:
             custom_port = int(sys.argv[1])

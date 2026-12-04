@@ -22,6 +22,14 @@ cd C:\Users\xxlaz\AC\Data-GUI
 python web_app.py
 ```
 
+### Deploying the Web Dashboard to Render
+- **Environment:** Python (`3.11` pinned in `.python-version`)
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `python web_app.py`
+- **Health Check Path (optional):** `/health`
+
+`web_app.py` automatically reads Render's `PORT` environment variable, binds to `0.0.0.0`, and disables opening a local browser window when `PORT` or `RENDER` is set.
+
 ---
 
 ## Core Requirements & Features
