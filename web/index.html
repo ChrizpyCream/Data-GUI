@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ephraim Air Quality &amp; Meteorology Dashboard — Thalman Research Group</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="plotly.min.js"></script>
+  <script>
+    if (!window.Plotly) {
+      document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="badge-icon">🏔️</div>
+      <div>
+        <h1>Ephraim Air Quality &amp; Meteorology Dashboard</h1>
+        <p class="subtitle" id="header-subtitle">Thalman Research Group • Snow College • 2025 Ephraim Campaign</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <div class="status-badge">
+        <span class="badge-label">Campaign Span:</span>
+        <span class="badge-value" id="val-campaign-dates">Loading...</span>
+      </div>
+      <div class="status-badge">
+        <span class="badge-label">Week:</span>
+        <span class="badge-value" id="val-week-badge">--</span>
+      </div>
+      <div class="status-badge">
+        <span class="badge-label">Timestamps:</span>
+        <span class="badge-value" id="val-record-count">0</span>
+      </div>
+      <div class="status-badge live-badge">
+        <span class="pulse-dot"></span>
+        <span>Pandas Backend Active</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard-body">
+    <aside class="sidebar">
+      <!-- 1. Data Ingestion -->
+      <section class="card">
+        <div class="card-header">
+          <h3>1. Data Sources &amp; Campaigns</h3>
+        </div>
+        <div class="card-content">
+          <div class="campaign-btn-row">
+            <button id="btn-camp-2025" class="btn btn-primary btn-sm">2025 Ephraim</button>
+            <button id="btn-camp-raw" class="btn btn-secondary btn-sm">2025 Raw TECO</button>
+            <button id="btn-camp-2026" class="btn btn-secondary btn-sm">Summer '26</button>
+          </div>
+          <label for="file-upload" class="btn btn-secondary file-upload-label">
+            📁 Open Custom .csv / .dat / .xlsx Files...
+          </label>
+          <input type="file" id="file-upload" multiple accept=".dat,.csv,.txt,.xlsx,.xls" style="display: none;">
+          <div id="loaded-files-list" class="file-tags-container"></div>
+        </div>
+      </section>
+
+      <!-- 2. Species Identification -->
+      <section class="card">
+        <div class="card-header">
+          <h3>2. Species Identification (S1–S6)</h3>
+        </div>
+        <div class="card-content">
+          <div class="form-row">
+            <label for="select-plot-count">Subplots Count:</label>
+            <select id="select-plot-count" class="form-select">
+              <option value="1">1 Plot</option>
+              <option value="2">2 Plots</option>
+              <option value="3">3 Plots</option>
+              <option value="4" selected>4 Plots</option>
+              <option value="5">5 Plots</option>
+              <option value="6">6 Plots</option>
+            </select>
+          </div>
+          <div class="species-slot-group">
+            <div class="species-slot" id="slot-s1"><span class="slot-tag tag-s1">S1</span><select id="select-s1" class="form-select species-dropdown"></select></div>
+            <div class="species-slot" id="slot-s2"><span class="slot-tag tag-s2">S2</span><select id="select-s2" class="form-select species-dropdown"></select></div>
+            <div class="species-slot" id="slot-s3"><span class="slot-tag tag-s3">S3</span><select id="select-s3" class="form-select species-dropdown"></select></div>
+            <div class="species-slot" id="slot-s4"><span class="slot-tag tag-s4">S4</span><select id="select-s4" class="form-select species-dropdown"></select></div>
+            <div class="species-slot" id="slot-s5"><span class="slot-tag tag-s5">S5</span><select id="select-s5" class="form-select species-dropdown"></select></div>
+            <div class="species-slot" id="slot-s6"><span class="slot-tag tag-s6">S6</span><select id="select-s6" class="form-select species-dropdown"></select></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 1-Week Scanning -->
+      <section class="card">
+        <div class="card-header">
+          <h3>3. 1-Week Scanning &amp; Navigation</h3>
+        </div>
+        <div class="card-content">
+          <div class="form-row">
+            <label for="select-window-span">Window Span:</label>
+            <select id="select-window-span" class="form-select">
+              <option value="1">1 Day</option>
+              <option value="3">3 Days</option>
+              <option value="7" selected>1 Week</option>
+              <option value="14">2 Weeks</option>
+              <option value="30">1 Month (30d)</option>
+              <option value="9999">Entire Campaign</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <label for="select-notable-week">2025 Events:</label>
+            <select id="select-notable-week" class="form-select">
+              <option value="">Jump to notable week...</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <label for="input-start-date">Start Date:</label>
+            <div class="date-input-group">
+              <input type="date" id="input-start-date" class="form-input">
+              <button id="btn-date-go" class="btn btn-sm btn-outline">Go</button>
+            </div>
+          </div>
+
+          <div class="nav-button-grid">
+            <button id="btn-nav-first" class="btn btn-nav" title="First Date">|◀</button>
+            <button id="btn-nav-prev" class="btn btn-nav" title="Previous Week">◀ Prev Week</button>
+            <button id="btn-nav-next" class="btn btn-nav" title="Next Week">Next Week ▶</button>
+            <button id="btn-nav-last" class="btn btn-nav" title="Last Date">▶|</button>
+          </div>
+
+          <div class="slider-box">
+            <label for="week-slider" class="slider-label">Week Scrubber:</label>
+            <input type="range" id="week-slider" min="0" max="100" value="0" class="range-slider">
+          </div>
+
+          <div class="window-indicator">
+            <span class="indicator-label">Active Window:</span>
+            <span id="label-active-window" class="indicator-val">--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Averaging -->
+      <section class="card">
+        <div class="card-header">
+          <h3>4. Averaging &amp; Resampling</h3>
+        </div>
+        <div class="card-content">
+          <div class="form-row">
+            <label for="select-interval">Interval:</label>
+            <select id="select-interval" class="form-select">
+              <option value="Raw">Raw (Native Cadence)</option>
+              <option value="5min">5-Minute Average</option>
+              <option value="15min">15-Minute Average</option>
+              <option value="1h" selected>1-Hour Average</option>
+              <option value="8h">8-Hour Average</option>
+              <option value="1D">Daily (24h) Average</option>
+            </select>
+          </div>
+          <div class="form-checkbox">
+            <input type="checkbox" id="check-overlay-raw">
+            <label for="check-overlay-raw">Overlay raw data points</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Export -->
+      <section class="card">
+        <div class="card-header">
+          <h3>5. Save Timestamped CSV</h3>
+        </div>
+        <div class="card-content">
+          <div class="form-row">
+            <label for="select-export-scope">Export Scope:</label>
+            <select id="select-export-scope" class="form-select">
+              <option value="window" selected>Active Window</option>
+              <option value="all">Entire Campaign</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="select-export-cols">Columns:</label>
+            <select id="select-export-cols" class="form-select">
+              <option value="selected" selected>Selected Species</option>
+              <option value="all">All Loaded Columns</option>
+            </select>
+          </div>
+          <button id="btn-export-csv" class="btn btn-success full-width">
+            💾 Export Averaged CSV with Timestamps
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="content-panel">
+      <!-- Tabs -->
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="timeseries">1. 1-Week Time Series</button>
+        <button class="tab-btn" data-tab="diel">2. Diel Profiles (Hourly / Seasonal / Wkday)</button>
+        <button class="tab-btn" data-tab="windrose">3. Wind &amp; Pollution Rose</button>
+        <button class="tab-btn" data-tab="naaqs">4. Wildfire Overlay &amp; NAAQS</button>
+      </div>
+
+      <!-- Tab 1: Time Series -->
+      <div class="tab-pane active" id="tab-timeseries">
+        <div id="metric-cards-container" class="metrics-row"></div>
+        <div class="chart-wrapper card">
+          <div id="plot-container" class="plot-container">
+            <div class="plot-placeholder">
+              <div class="spinner"></div>
+              <p>Loading 2025 Ephraim Air Quality Data...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Diel Profiles -->
+      <div class="tab-pane" id="tab-diel">
+        <div class="card toolbar-card">
+          <label for="select-diel-species">Species for Diel Analysis:</label>
+          <select id="select-diel-species" class="form-select wide-select"></select>
+        </div>
+        <div class="diel-grid">
+          <div class="card chart-card-tall">
+            <div id="diel-boxplot-container" class="sub-plot"></div>
+          </div>
+          <div class="diel-bottom-row">
+            <div class="card chart-card-half"><div id="diel-seasonal-container" class="sub-plot"></div></div>
+            <div class="card chart-card-half"><div id="diel-wkday-container" class="sub-plot"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Wind Rose -->
+      <div class="tab-pane" id="tab-windrose">
+        <div class="card toolbar-card">
+          <label for="select-rose-col">Rose Variable:</label>
+          <select id="select-rose-col" class="form-select wide-select"></select>
+          <label for="select-rose-scope">Range:</label>
+          <select id="select-rose-scope" class="form-select">
+            <option value="all" selected>Entire Campaign</option>
+            <option value="window">Active Window</option>
+          </select>
+        </div>
+        <div class="card chart-wrapper">
+          <div id="windrose-container" class="plot-container"></div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Wildfire Dual-Axis & NAAQS -->
+      <div class="tab-pane" id="tab-naaqs">
+        <div class="card toolbar-card">
+          <label for="select-dual-left">Left Y:</label>
+          <select id="select-dual-left" class="form-select"></select>
+          <label for="select-dual-right">Right Y:</label>
+          <select id="select-dual-right" class="form-select"></select>
+          <button id="btn-jump-wildfire" class="btn btn-primary btn-sm">🔥 Jump to Jul 27–Aug 03 Wildfire</button>
+        </div>
+        <div class="card chart-card-dual">
+          <div id="dual-plot-container" class="sub-plot"></div>
+        </div>
+        <div class="tables-row">
+          <div class="card table-card">
+            <div class="card-header"><h3>NAAQS Benchmark Summary (Pandas)</h3></div>
+            <div class="table-scroll">
+              <table class="data-table" id="table-naaqs">
+                <thead><tr><th>Metric</th><th>NAAQS</th><th>Measured</th><th>Status</th><th>Coverage</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card table-card">
+            <div class="card-header"><h3>Ephraim Station Instrumentation</h3></div>
+            <div class="table-scroll">
+              <table class="data-table" id="table-instruments">
+                <thead><tr><th>Species</th><th>Instrument</th><th>Units</th><th>Notes</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
